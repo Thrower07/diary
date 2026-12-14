@@ -5,8 +5,7 @@
   "main": "api/index.js",
   "scripts": {
     "start": "node api/index.js",
-    "dev": "nodemon api/index.js",
-    "build": "echo \"build ok\""
+    "dev": "nodemon api/index.js"
   },
   "dependencies": {
     "dotenv": "^16.4.5",

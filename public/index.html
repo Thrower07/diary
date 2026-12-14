@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>나의 일기장</title>
+  <style>
+    :root {
+      --bg: #f6f5fb;
+      --card: #ffffff;
+      --text: #1c1b22;
+      --muted: #6b687a;
+      --accent: #6c5ce7;
+      --accent-soft: #ede9fe;
+      --border: #e6e3f0;
+      --danger: #d63031;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", sans-serif;
+      background: linear-gradient(180deg, #f3f0ff 0%, var(--bg) 45%);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 32px 16px 64px;
+    }
+    .container {
+      max-width: 720px;
+      margin: 0 auto;
+    }
+    h1 {
+      margin: 0 0 6px;
+      font-size: 28px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .subtitle {
+      margin: 0 0 24px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 20px;
+      box-shadow: 0 8px 24px rgba(108, 92, 231, 0.06);
+      margin-bottom: 20px;
+    }
+    .row {
+      display: flex;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    input, select, textarea {
+      width: 100%;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      font-size: 14px;
+      font-family: inherit;
+      background: #fcfbfe;
+      color: var(--text);
+    }
+    select { max-width: 160px; }
+    textarea { min-height: 110px; resize: vertical; margin-bottom: 12px; }
+    .actions {
+      display: flex;
+      gap: 8px;
+      justify-content: flex-end;
+    }
+    button {
+      border: none;
+      border-radius: 12px;
+      padding: 10px 16px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-secondary { background: var(--accent-soft); color: var(--accent); }
+    .btn-danger { background: #ffeaea; color: var(--danger); }
+    .diary-item {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 18px 20px;
+      margin-bottom: 14px;
+    }
+    .diary-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .diary-title { font-size: 17px; font-weight: 700; margin: 0; }
+    .diary-meta { font-size: 12px; color: var(--muted); }
+    .diary-content {
+      margin: 0 0 14px;
+      white-space: pre-wrap;
+      line-height: 1.6;
+      font-size: 14px;
+    }
+    .status {
+      font-size: 13px;
+      color: var(--muted);
+      margin-bottom: 12px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>오늘의 일기장</h1>
+    <p class="subtitle">Express + MongoDB Atlas + Vercel</p>
+
+    <form id="diary-form" class="card">
+      <div class="row">
+        <input id="title" type="text" placeholder="제목을 입력하세요" maxlength="100" required />
+        <select id="mood">
+          <option value="😊 좋음">😊 좋음</option>
+          <option value="😌 평온" selected>😌 평온</option>
+          <option value="😔 우울">😔 우울</option>
+          <option value="😤 화남">😤 화남</option>
+          <option value="🤩 설렘">🤩 설렘</option>
+        </select>
+      </div>
+      <textarea id="content" placeholder="오늘 있었던 일을 기록해 보세요..." required></textarea>
+      <div class="actions">
+        <button type="button" id="cancel-btn" class="btn-secondary" style="display:none;">수정 취소</button>
+        <button type="submit" id="submit-btn" class="btn-primary">일기 저장</button>
+      </div>
+    </form>
+
+    <div id="status" class="status">불러오는 중...</div>
+    <div id="diary-list"></div>
+  </div>
+
+  <script>
+    const form = document.getElementById('diary-form');
+    const titleInput = document.getElementById('title');
+    const moodInput = document.getElementById('mood');
+    const contentInput = document.getElementById('content');
+    const submitBtn = document.getElementById('submit-btn');
+    const cancelBtn = document.getElementById('cancel-btn');
+    const statusEl = document.getElementById('status');
+    const listEl = document.getElementById('diary-list');
+
+    let editingId = null;
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&')
+        .replace(/</g, '<')
+        .replace(/>/g, '>')
+        .replace(/"/g, '"');
+    }
+
+    function resetForm() {
+      editingId = null;
+      form.reset();
+      moodInput.value = '😌 평온';
+      submitBtn.textContent = '일기 저장';
+      cancelBtn.style.display = 'none';
+    }
+
+    async function loadDiaries() {
+      statusEl.textContent = '일기 목록을 불러오는 중...';
+      try {
+        const res = await fetch('/api/diaries');
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message || '조회 실패');
+
+        statusEl.textContent = 총 개의 일기;
+        if (data.length === 0) {
+          listEl.innerHTML = '<div class="card">아직 작성된 일기가 없습니다. 첫 일기를 남겨보세요.</div>';
+          return;
+        }
+
+        listEl.innerHTML = data.map((item) => 
+          <article class="diary-item">
+            <div class="diary-head">
+              <h2 class="diary-title"> </h2>
+              <span class="diary-meta"></span>
+            </div>
+            <p class="diary-content"></p>
+            <div class="actions">
+              <button type="button" class="btn-secondary" onclick="startEdit('')">수정</button>
+              <button type="button" class="btn-danger" onclick="deleteDiary('')">삭제</button>
+            </div>
+          </article>
+        ).join('');
+
+        window.__diaries = data;
+      } catch (err) {
+        statusEl.textContent = 오류: ;
+      }
+    }
+
+    window.startEdit = function(id) {
+      const target = (window.__diaries || []).find((d) => d._id === id);
+      if (!target) return;
+      editingId = id;
+      titleInput.value = target.title;
+      moodInput.value = target.mood || '😌 평온';
+      contentInput.value = target.content;
+      submitBtn.textContent = '수정 완료';
+      cancelBtn.style.display = 'inline-block';
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+
+    window.deleteDiary = async function(id) {
+      if (!confirm('이 일기를 삭제할까요?')) return;
+      const res = await fetch(/api/diaries/, { method: 'DELETE' });
+      const data = await res.json();
+      if (!res.ok) {
+        alert(data.message || '삭제 실패');
+        return;
+      }
+      if (editingId === id) resetForm();
+      await loadDiaries();
+    };
+
+    cancelBtn.addEventListener('click', resetForm);
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const payload = {
+        title: titleInput.value.trim(),
+        mood: moodInput.value,
+        content: contentInput.value.trim(),
+      };
+      const url = editingId ? /api/diaries/ : '/api/diaries';
+      const method = editingId ? 'PUT' : 'POST';
+
+      const res = await fetch(url, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        alert(data.message || '저장 실패');
+        return;
+      }
+      resetForm();
+      await loadDiaries();
+    });
+
+    loadDiaries();
+  </script>
+</body>
+</html>
